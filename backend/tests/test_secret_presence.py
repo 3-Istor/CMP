@@ -573,6 +573,17 @@ def test_write_without_staging_returns_404(client_factory, vault):
     assert calls == []
 
 
+def test_write_is_journaled_without_its_value():
+    from app.services import audit
+
+    action, _ = audit.match_action("PUT", "/api/deployments/7/secrets/STRIPE_KEY")
+
+    assert action == "app.secret.set"
+    assert audit._body_fields(json.dumps({"value": PLANTED_VALUE}).encode()) == {
+        "keys": ["value"]
+    }
+
+
 def test_write_errors_never_contain_the_value(client_factory, vault, caplog):
     handler, _ = vault_recording((500, f'{{"errors": ["{PLANTED_VALUE}"]}}'))
     vault(handler)

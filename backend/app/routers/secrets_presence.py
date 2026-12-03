@@ -7,7 +7,7 @@ the other app reads; admins set a value, write-only.
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -22,7 +22,7 @@ from app.routers.deployments import (
     _load_values_file,
     _values_files,
 )
-from app.services import app_repo, secret_presence, vault_client
+from app.services import app_repo, audit, secret_presence, vault_client
 from app.services.environments import layout, runs
 from app.services.imports import generate
 from app.services.keycloak_service import get_current_user
@@ -141,6 +141,7 @@ async def set_secret_value(
     deployment_id: int,
     name: str,
     body: SecretValue,
+    request: Request,
     token: CurrentUser,
     env: Annotated[layout.Environment, Query()] = "prod",
     db: Session = Depends(get_db),
@@ -162,6 +163,7 @@ async def set_secret_value(
         raise HTTPException(
             status_code=422, detail="This app has no Vault secrets."
         )
+    audit.note(request, name=name, environment=env)
     try:
         await vault_client.patch_kv(*location, {name: body.value})
     except vault_client.VaultError as exc:

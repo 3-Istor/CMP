@@ -17,7 +17,7 @@ import { getSecretPresence, setSecretValue } from "@/lib/api";
 import type { SecretPresence } from "@/types";
 import { CheckCircle2, KeyRound, RefreshCw, XCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 interface Props {
@@ -35,21 +35,33 @@ export function SecretsPresencePanel({ deploymentId }: Props) {
     const [presence, setPresence] = useState<SecretPresence | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    // One row edited at a time, in the env it was opened in; the value lives
-    // only in this state.
-    const [editing, setEditing] = useState<{ name: string; env: AppEnv } | null>(null);
+    // One row edited at a time; the value lives only in this state.
+    const [editing, setEditing] = useState<string | null>(null);
     const [value, setValue] = useState("");
     const [saving, setSaving] = useState(false);
+    // Only the latest request may update the panel (env switched mid-flight).
+    const latest = useRef(0);
+
+    // A typed value never follows an env switch.
+    const [shownEnv, setShownEnv] = useState<AppEnv>(env);
+    if (shownEnv !== env) {
+        setShownEnv(env);
+        setEditing(null);
+        setValue("");
+    }
 
     const fetchPresence = useCallback(async () => {
+        const seq = ++latest.current;
         setLoading(true);
         setError(null);
         try {
-            setPresence(await getSecretPresence(deploymentId, env));
+            const answer = await getSecretPresence(deploymentId, env);
+            if (seq === latest.current) setPresence(answer);
         } catch (err) {
-            setError(err instanceof Error ? err.message : String(err));
+            if (seq === latest.current)
+                setError(err instanceof Error ? err.message : String(err));
         } finally {
-            setLoading(false);
+            if (seq === latest.current) setLoading(false);
         }
     }, [deploymentId, env]);
 
@@ -129,12 +141,12 @@ export function SecretsPresencePanel({ deploymentId }: Props) {
                                         <span className="font-mono text-sm">
                                             {secret.name}
                                         </span>
-                                        {editing?.name === secret.name && editing.env === env ? (
+                                        {editing === secret.name ? (
                                             <form
                                                 className="flex flex-1 items-center justify-end gap-2"
                                                 onSubmit={(e) => {
                                                     e.preventDefault();
-                                                    if (value) save(secret.name);
+                                                    if (value && !saving) save(secret.name);
                                                 }}
                                             >
                                                 <Input
@@ -189,7 +201,7 @@ export function SecretsPresencePanel({ deploymentId }: Props) {
                                                         variant="outline"
                                                         onClick={() => {
                                                             setValue("");
-                                                            setEditing({ name: secret.name, env });
+                                                            setEditing(secret.name);
                                                         }}
                                                     >
                                                         {secret.set

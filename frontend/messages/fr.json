@@ -1091,6 +1091,7 @@
       "appCreate": "a créé l'app {app}",
       "appDelete": "a supprimé l'app {app}",
       "configUpdate": "a modifié la config de {app}",
+      "secretSet": "a défini le secret {name} de {app} ({env})",
       "exposureChange": "a passé l'exposition de {app} de {from} à {to}",
       "backupsChange": "a modifié les sauvegardes de {app}",
       "scanRequest": "a lancé un scan de sécurité de {app}",

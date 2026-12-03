@@ -65,6 +65,10 @@ ACTIONS: dict[tuple[str, str], str] = {
     ("PATCH", "/api/deployments/{deployment_id}/config"): "app.config.update",
     (
         "PUT",
+        "/api/deployments/{deployment_id}/secrets/{name}",
+    ): "app.secret.set",
+    (
+        "PUT",
         "/api/deployments/{deployment_id}/security-data",
     ): "app.exposure.update",
     ("POST", "/api/security/scans"): "security.scan.request",
