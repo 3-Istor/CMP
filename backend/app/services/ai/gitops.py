@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.models.project import Project, TargetCloud
 from app.services import vault_client
 from app.services.clusters.state import PUBLIC_CLOUDS
+from app.services.environments import layout
 from app.services.github_service import (
     FileNotInRepoError,
     GitHubAppError,
@@ -53,6 +54,13 @@ def secret_mount(project: str) -> str:
 def secret_path(app: str) -> str:
     """The path the chart derives for prod."""
     return f"{app}/prod/{SECRET_NAME}"
+
+
+def secret_paths(app: str) -> list[str]:
+    """Every environment's path: staging shares prod's client (and budget).
+    Written even before the app has a staging, so turning it on needs nothing.
+    """
+    return [f"{app}/{env}/{SECRET_NAME}" for env in layout.ENVIRONMENTS]
 
 
 def secret_ref(project: str, app: str) -> str:
@@ -152,11 +160,12 @@ async def store_client_secret(
 ) -> None:
     """The secret where the app's VaultSecret reads it, with that app's
     own Vault role (an agent app has no other secret to have created it)."""
-    await vault_client.write_kv(
-        secret_mount(project),
-        secret_path(app),
-        {"client_id": client_id, "client_secret": secret},
-    )
+    for path in secret_paths(app):
+        await vault_client.write_kv(
+            secret_mount(project),
+            path,
+            {"client_id": client_id, "client_secret": secret},
+        )
     policy = generate.app_policy_name(project, app)
     await vault_client.write_policy(policy, generate.app_policy(project, app))
     for mount in _auth_mounts(db, project):
@@ -169,11 +178,10 @@ async def client_secret_in_place(
     db: Session, project: str, app: str, client_id: str, secret: str
 ) -> bool:
     """What :func:`store_client_secret` writes is there, secret included."""
-    current = await vault_client.read_kv(
-        secret_mount(project), secret_path(app)
-    )
-    if current != {"client_id": client_id, "client_secret": secret}:
-        return False
+    for path in secret_paths(app):
+        current = await vault_client.read_kv(secret_mount(project), path)
+        if current != {"client_id": client_id, "client_secret": secret}:
+            return False
     role = generate.app_role_name(project, app)
     for mount in _auth_mounts(db, project):
         if not await vault_client.app_role_exists(mount, role):
@@ -182,7 +190,8 @@ async def client_secret_in_place(
 
 
 async def drop_client_secret(db: Session, project: str, app: str) -> None:
-    await vault_client.delete_kv(secret_mount(project), secret_path(app))
+    for path in secret_paths(app):
+        await vault_client.delete_kv(secret_mount(project), path)
     for mount in _auth_mounts(db, project):
         await vault_client.delete_app_role(
             mount, generate.app_role_name(project, app)
