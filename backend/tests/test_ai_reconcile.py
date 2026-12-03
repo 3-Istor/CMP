@@ -283,6 +283,23 @@ def test_an_agent_declared_only_in_git_gets_its_client_and_secret(
     )
 
 
+def test_staging_gets_the_same_client_secret_as_prod(kc, vault, db):
+    _run(db, _record([_agent()]))
+
+    prod = vault.kv[("project-epitweet", "grok-reader/prod/ai-oidc")]
+    assert vault.kv[("project-epitweet", "grok-reader/staging/ai-oidc")] == prod
+
+
+def test_a_missing_staging_secret_is_written_again(kc, vault, db):
+    _run(db, _record([_agent()]))
+    del vault.kv[("project-epitweet", "grok-reader/staging/ai-oidc")]
+
+    report = _run(db, _record([_agent()]))
+
+    assert ("project-epitweet", "grok-reader/staging/ai-oidc") in vault.kv
+    assert "secret_written" in str(report)
+
+
 def test_the_client_gets_the_scopes_its_tools_need(kc, vault, db):
     _run(db, _record([_agent()]))
 
@@ -375,7 +392,8 @@ def test_prune_deletes_the_orphan_client_and_its_secret(kc, vault, db):
         report["deleted"],
         kc.by_client_id("agent-epitweet-grok-reader"),
         ("project-epitweet", "grok-reader/prod/ai-oidc") in vault.kv,
-    ) == (["agent-epitweet-grok-reader"], None, False)
+        ("project-epitweet", "grok-reader/staging/ai-oidc") in vault.kv,
+    ) == (["agent-epitweet-grok-reader"], None, False, False)
 
 
 def test_a_client_of_a_project_sharing_the_prefix_is_no_orphan(kc, vault, db):

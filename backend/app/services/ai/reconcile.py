@@ -143,9 +143,8 @@ async def _drop(
     if agent and name not in app_names:
         await gitops.drop_client_secret(db, project, name)
     else:
-        await vault_client.delete_kv(
-            gitops.secret_mount(project), gitops.secret_path(name)
-        )
+        for path in gitops.secret_paths(name):
+            await vault_client.delete_kv(gitops.secret_mount(project), path)
 
 
 def _lock(project: str) -> asyncio.Lock:
