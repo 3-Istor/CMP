@@ -179,6 +179,12 @@ export function describe(e: ActivityEvent, t: Translate): string {
       return t("events.appDelete", { app });
     case "app.config.update":
       return `${t("events.configUpdate", { app })}${configChanges(t, d)}`;
+    case "app.secret.set":
+      return t("events.secretSet", {
+        app,
+        name: str(d.name),
+        env: str(d.environment),
+      });
     case "app.exposure.update": {
       const before = exposureLabel(t, str(d.exposure_before));
       const after = exposureLabel(t, str(d.exposure));

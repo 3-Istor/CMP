@@ -5,6 +5,9 @@ from pydantic import BaseModel
 
 SECRET_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 
+# Written by the platform (database, SSO): never from the CMP's secret form.
+RESERVED_KEYS = frozenset({"username", "password", "client-secret"})
+
 
 class ExpectedSecret(BaseModel):
     name: str
@@ -35,9 +38,12 @@ def expected_names(values_files: list[dict[str, Any]]) -> list[str]:
 
 
 def vault_location(
-    values_files: list[dict[str, Any]], project: str, app: str
+    values_files: list[dict[str, Any]],
+    project: str,
+    app: str,
+    env: str = "prod",
 ) -> tuple[str, str] | None:
-    """(mount, path) of the prod VaultSecret: the chart derives it and ignores
+    """(mount, path) of the env's VaultSecret: the chart derives it and ignores
     secrets.vaultPath."""
     if not (project and app):
         return None
@@ -45,7 +51,7 @@ def vault_location(
         isinstance(v.get("secrets"), dict) and v["secrets"].get("enabled")
         for v in values_files
     ):
-        return f"project-{project}", f"{app}/prod/secrets"
+        return f"project-{project}", f"{app}/{env}/secrets"
     return None
 
 

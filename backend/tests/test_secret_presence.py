@@ -1,5 +1,7 @@
 import asyncio
+import json
 import logging
+from datetime import datetime, timezone
 from unittest import mock
 
 import httpx
@@ -9,11 +11,13 @@ from fastapi.testclient import TestClient
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.models.environment import AppEnvironment
 from app.routers import deployments as deployments_router
 from app.routers import secrets_presence as presence_router
 from app.services import keycloak_service
 from app.services import secret_presence as sp
 from app.services import vault_client
+from app.services.github_service import GitHubAppError
 from app.services.keycloak_service import get_current_user
 from tests.test_app_security_data import (  # noqa: F401
     FakeRepo,
@@ -44,9 +48,42 @@ FULLSTACK_FILES = {
 }
 
 
-def vault_answering(status: int, body):
+PROD_PATH = "/v1/project-demo/data/shop/prod/secrets"
+STAGING_PATH = "/v1/project-demo/data/shop/staging/secrets"
+
+STAGING_BACKEND_YAML = """\
+secrets:
+  keys:
+    - ANTHROPIC_API_KEY
+"""
+
+
+class Repo(FakeRepo):
+    """GitHub answers "not found" for a file the repository does not hold."""
+
+    async def get(self, installation_token, repo_full_name, file_path, ref="main"):
+        if file_path not in self.files:
+            raise GitHubAppError(f"{file_path} not found")
+        return await super().get(installation_token, repo_full_name, file_path, ref)
+
+
+def add_staging(factory, deployment_id: int) -> None:
+    with factory() as db:
+        db.add(
+            AppEnvironment(
+                deployment_id=deployment_id,
+                name="staging",
+                state="ready",
+                hostname="shop-demo-staging.3istor.com",
+                updated_at=datetime.now(timezone.utc),
+            )
+        )
+        db.commit()
+
+
+def vault_answering(status: int, body, path: str = PROD_PATH):
     def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/v1/project-demo/data/shop/prod/secrets"
+        assert request.url.path == path
         if isinstance(body, Exception):
             raise body
         if isinstance(body, str):
@@ -81,7 +118,7 @@ def client_factory(session_factory):
 
     def build(role, files=None, app_type="fullstack"):
         deployment_id = add_deployment(session_factory, app_type)
-        repo = FakeRepo(files or FULLSTACK_FILES)
+        repo = Repo(files or FULLSTACK_FILES)
         app = FastAPI()
         app.include_router(presence_router.router, prefix="/api")
 
@@ -160,6 +197,61 @@ def test_expected_names_merges_components_and_drops_invalid_names():
 )
 def test_vault_location_is_the_path_the_chart_derives(secrets, expected):
     assert sp.vault_location([{"secrets": secrets}], "x", "app") == expected
+
+
+def test_vault_location_of_staging():
+    assert sp.vault_location(
+        [{"secrets": {"enabled": True}}], "x", "app", "staging"
+    ) == ("project-x", "app/staging/secrets")
+
+
+def test_presence_staging_uses_overlay_keys(
+    client_factory, vault, session_factory
+):
+    vault(
+        vault_answering(
+            200, kv_body({"ANTHROPIC_API_KEY": PLANTED_VALUE}), STAGING_PATH
+        )
+    )
+    files = {
+        **FULLSTACK_FILES,
+        "deploy/env/staging/backend.yaml": STAGING_BACKEND_YAML,
+    }
+    client, deployment_id = client_factory("member", files)
+    add_staging(session_factory, deployment_id)
+
+    body = client.get(presence_url(deployment_id) + "?env=staging").json()
+
+    assert body["expected"] == [
+        {"name": "ANTHROPIC_API_KEY", "set": True},
+        {"name": "PUBLIC_API_KEY", "set": False},
+    ]
+    assert body["vault_path"] == "project-demo/shop/staging/secrets"
+
+
+def test_presence_staging_without_overlay_files_uses_base_keys(
+    client_factory, vault, session_factory
+):
+    vault(vault_answering(200, kv_body({}), STAGING_PATH))
+    client, deployment_id = client_factory("member")
+    add_staging(session_factory, deployment_id)
+
+    response = client.get(presence_url(deployment_id) + "?env=staging")
+
+    assert response.status_code == 200
+    assert [s["name"] for s in response.json()["expected"]] == [
+        "DATABASE_URL",
+        "PUBLIC_API_KEY",
+        "STRIPE_KEY",
+    ]
+
+
+def test_presence_staging_without_staging_returns_404(client_factory, vault):
+    client, deployment_id = client_factory("member")
+
+    response = client.get(presence_url(deployment_id) + "?env=staging")
+
+    assert response.status_code == 404
 
 
 def test_presence_reports_missing_and_extra(client_factory, vault):
@@ -320,3 +412,188 @@ def test_503_detail_never_contains_a_secret_value(client_factory, vault):
     response = client.get(presence_url(deployment_id))
 
     assert PLANTED_VALUE not in response.text
+
+
+# --- Writing a value -------------------------------------------------------
+
+
+def secret_url(deployment_id: int, name: str, env: str | None = None) -> str:
+    url = f"/api/deployments/{deployment_id}/secrets/{name}"
+    return f"{url}?env={env}" if env else url
+
+
+def vault_recording(*answers):
+    """A Vault that answers in turn and records each request."""
+    calls: list[dict] = []
+    queue = list(answers)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(
+            {
+                "method": request.method,
+                "path": request.url.path,
+                "content_type": request.headers.get("content-type"),
+                "body": json.loads(request.content or b"null"),
+            }
+        )
+        status, text = queue.pop(0)
+        return httpx.Response(status, text=text)
+
+    return handler, calls
+
+
+STAGING_FILES = {
+    **FULLSTACK_FILES,
+    "deploy/env/staging/backend.yaml": STAGING_BACKEND_YAML,
+}
+
+
+def test_write_patches_only_the_named_key(client_factory, vault):
+    handler, calls = vault_recording((200, "{}"))
+    vault(handler)
+    client, deployment_id = client_factory("admin")
+
+    response = client.put(
+        secret_url(deployment_id, "STRIPE_KEY"), json={"value": PLANTED_VALUE}
+    )
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert calls == [
+        {
+            "method": "PATCH",
+            "path": PROD_PATH,
+            "content_type": "application/merge-patch+json",
+            "body": {"data": {"STRIPE_KEY": PLANTED_VALUE}},
+        }
+    ]
+
+
+def test_write_creates_the_secret_when_absent(client_factory, vault):
+    handler, calls = vault_recording((404, '{"errors": []}'), (200, "{}"))
+    vault(handler)
+    client, deployment_id = client_factory("admin")
+
+    response = client.put(secret_url(deployment_id, "STRIPE_KEY"), json={"value": "v"})
+
+    assert response.status_code == 204
+    assert [c["method"] for c in calls] == ["PATCH", "POST"]
+    assert calls[1]["path"] == PROD_PATH
+    assert calls[1]["body"] == {"options": {"cas": 0}, "data": {"STRIPE_KEY": "v"}}
+
+
+def test_write_staging_targets_the_staging_path(client_factory, vault, session_factory):
+    handler, calls = vault_recording((200, "{}"))
+    vault(handler)
+    client, deployment_id = client_factory("admin", STAGING_FILES)
+    add_staging(session_factory, deployment_id)
+
+    response = client.put(
+        secret_url(deployment_id, "ANTHROPIC_API_KEY", "staging"),
+        json={"value": "v"},
+    )
+
+    assert response.status_code == 204
+    assert calls[0]["path"] == STAGING_PATH
+
+
+def test_write_refuses_a_key_not_declared_for_that_env(
+    client_factory, vault, session_factory
+):
+    handler, calls = vault_recording()
+    vault(handler)
+    client, deployment_id = client_factory("admin", STAGING_FILES)
+    add_staging(session_factory, deployment_id)
+
+    response = client.put(
+        secret_url(deployment_id, "STRIPE_KEY", "staging"), json={"value": "v"}
+    )
+
+    assert response.status_code == 422
+    assert calls == []
+
+
+def test_write_refuses_reserved_keys(client_factory, vault):
+    handler, calls = vault_recording()
+    vault(handler)
+    files = {
+        "deploy/values-frontend.yaml": FRONTEND_YAML,
+        "deploy/values-backend.yaml": BACKEND_YAML + "    - password\n",
+    }
+    client, deployment_id = client_factory("admin", files)
+
+    response = client.put(secret_url(deployment_id, "password"), json={"value": "v"})
+
+    assert response.status_code == 422
+    assert calls == []
+
+
+def test_write_refuses_an_empty_value(client_factory, vault):
+    handler, calls = vault_recording()
+    vault(handler)
+    client, deployment_id = client_factory("admin")
+
+    response = client.put(secret_url(deployment_id, "STRIPE_KEY"), json={"value": ""})
+
+    assert response.status_code == 422
+    assert calls == []
+
+
+def test_write_keeps_the_value_verbatim(client_factory, vault):
+    handler, calls = vault_recording((200, "{}"))
+    vault(handler)
+    client, deployment_id = client_factory("admin")
+
+    client.put(secret_url(deployment_id, "STRIPE_KEY"), json={"value": " a\nb "})
+
+    assert calls[0]["body"] == {"data": {"STRIPE_KEY": " a\nb "}}
+
+
+def test_write_rejects_members(client_factory, vault):
+    handler, calls = vault_recording()
+    vault(handler)
+    client, deployment_id = client_factory("member")
+
+    response = client.put(secret_url(deployment_id, "STRIPE_KEY"), json={"value": "v"})
+
+    assert response.status_code == 403
+    assert calls == []
+
+
+def test_write_without_staging_returns_404(client_factory, vault):
+    handler, calls = vault_recording()
+    vault(handler)
+    client, deployment_id = client_factory("admin")
+
+    response = client.put(
+        secret_url(deployment_id, "STRIPE_KEY", "staging"), json={"value": "v"}
+    )
+
+    assert response.status_code == 404
+    assert calls == []
+
+
+def test_write_is_journaled_without_its_value():
+    from app.services import audit
+
+    action, _ = audit.match_action("PUT", "/api/deployments/7/secrets/STRIPE_KEY")
+
+    assert action == "app.secret.set"
+    assert audit._body_fields(json.dumps({"value": PLANTED_VALUE}).encode()) == {
+        "keys": ["value"]
+    }
+
+
+def test_write_errors_never_contain_the_value(client_factory, vault, caplog):
+    handler, _ = vault_recording((500, f'{{"errors": ["{PLANTED_VALUE}"]}}'))
+    vault(handler)
+    client, deployment_id = client_factory("admin")
+
+    with caplog.at_level(logging.DEBUG):
+        response = client.put(
+            secret_url(deployment_id, "STRIPE_KEY"), json={"value": PLANTED_VALUE}
+        )
+
+    assert response.status_code == 503
+    assert PLANTED_VALUE not in response.text
+    assert PLANTED_VALUE not in caplog.text

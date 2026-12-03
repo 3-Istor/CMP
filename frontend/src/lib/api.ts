@@ -565,9 +565,20 @@ export const getSecurityData = (id: number) =>
 export const getScorecard = (id: number) =>
   request<import("@/types").Scorecard>(`/deployments/${id}/scorecard`);
 
-export const getSecretPresence = (id: number) =>
+export const getSecretPresence = (id: number, env: AppEnv = "prod") =>
   request<import("@/types").SecretPresence>(
-    `/deployments/${id}/secrets/presence`,
+    `/deployments/${id}/secrets/presence${env === "staging" ? "?env=staging" : ""}`,
+  );
+
+export const setSecretValue = (
+  id: number,
+  name: string,
+  value: string,
+  env: AppEnv = "prod",
+) =>
+  request<void>(
+    `/deployments/${id}/secrets/${encodeURIComponent(name)}${env === "staging" ? "?env=staging" : ""}`,
+    { method: "PUT", body: JSON.stringify({ value }) },
   );
 
 export const updateSecurityData = (

@@ -622,6 +622,21 @@ def test_an_api_error_carrying_a_secret_reaches_the_model_masked(
     }
 
 
+@pytest.mark.parametrize(
+    "environment,suffix",
+    [(None, "/settings#secrets"), ("staging", "/settings?env=staging#secrets")],
+)
+def test_request_secret_links_to_the_environment(cmp, environment, suffix):
+    arguments = {"app_id": 7, "name": "STRIPE_KEY", "purpose": "pay"}
+    if environment:
+        arguments["environment"] = environment
+
+    answer = _call("request_secret", arguments)
+
+    assert answer["link"].endswith(f"/projects/demo/apps/7{suffix}")
+    assert "secrets.keys" in answer["tell_the_user"]
+
+
 def test_a_secret_given_by_the_assistant_is_not_echoed_back(cmp):
     answer = _call(
         "update_app_config",

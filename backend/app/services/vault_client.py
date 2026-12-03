@@ -1,6 +1,7 @@
 """Minimal Vault KV v2 client, with the CMP's own token."""
 
 import asyncio
+import json
 from typing import Any
 
 import httpx
@@ -56,6 +57,37 @@ async def write_kv(mount: str, path: str, data: dict[str, Any]) -> None:
             )
     except httpx.HTTPError as exc:
         raise VaultError(f"Vault unreachable: {exc}") from exc
+    if response.status_code not in (200, 204):
+        raise VaultError(f"Vault write failed ({response.status_code})")
+
+
+async def patch_kv(mount: str, path: str, data: dict[str, str]) -> None:
+    """
+    Set some keys of a secret and leave the others alone (KV v2 PATCH).
+
+    A secret that does not exist yet is created (cas=0: only if still absent).
+    Errors carry the status only, never the request or response body.
+    """
+    url = _url(mount, path)
+    headers = await _headers()
+    try:
+        async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
+            response = await client.patch(
+                url,
+                headers={
+                    **headers,
+                    "Content-Type": "application/merge-patch+json",
+                },
+                content=json.dumps({"data": data}),
+            )
+            if response.status_code == 404:
+                response = await client.post(
+                    url,
+                    headers=headers,
+                    json={"options": {"cas": 0}, "data": data},
+                )
+    except httpx.HTTPError:
+        raise VaultError("Vault unreachable") from None
     if response.status_code not in (200, 204):
         raise VaultError(f"Vault write failed ({response.status_code})")
 
