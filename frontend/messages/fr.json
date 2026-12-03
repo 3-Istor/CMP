@@ -2665,7 +2665,7 @@
         },
         "secrets": {
           "title": "Secrets",
-          "description": "Les secrets attendus par l'app. Les noms seulement, jamais les valeurs."
+          "description": "Les secrets utilisés par l'app. Les noms seulement, jamais les valeurs."
         },
         "delivery": {
           "title": "Livraison",
@@ -2840,7 +2840,7 @@
   },
   "secretsPresence": {
     "title": "Secrets",
-    "description": "Les secrets attendus par cette application. Seuls les noms sont affichés, jamais les valeurs.",
+    "description": "Les secrets utilisés par cette application. Seuls les noms sont affichés, jamais les valeurs.",
     "set": "Défini",
     "missing": "Manquant",
     "setAction": "Définir",
@@ -2849,8 +2849,9 @@
     "cancel": "Annuler",
     "valueLabel": "Valeur de {name}",
     "saved": "Enregistré. Pris en compte au prochain redémarrage.",
-    "extraTitle": "Présents mais non attendus",
-    "noneExpected": "Cette application ne déclare aucun secret attendu. Déclarez-les sous <code>secrets.keys</code> dans <code>deploy/values*.yaml</code>.",
+    "none": "Aucun secret pour l'instant.",
+    "add": "Ajouter un secret",
+    "nameLabel": "Nom",
     "loadFailed": "Impossible de vérifier les secrets : {message}",
     "reload": "Revérifier"
   },

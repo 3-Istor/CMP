@@ -634,7 +634,7 @@ def test_request_secret_links_to_the_environment(cmp, environment, suffix):
     answer = _call("request_secret", arguments)
 
     assert answer["link"].endswith(f"/projects/demo/apps/7{suffix}")
-    assert "secrets.keys" in answer["tell_the_user"]
+    assert "Add secret" in answer["tell_the_user"]
 
 
 def test_a_secret_given_by_the_assistant_is_not_echoed_back(cmp):
