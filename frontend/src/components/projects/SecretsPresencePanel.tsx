@@ -1,9 +1,9 @@
 "use client";
 
-import { ADMIN_LINKS } from "@/components/layout/shellData";
+import { useAppEnv, type AppEnv } from "@/components/projects/AppContext";
 import { useProjectContext } from "@/components/projects/ProjectContext";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
     Card,
     CardContent,
@@ -11,62 +11,72 @@ import {
     CardHeader,
     CardTitle,
 } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getSecretPresence } from "@/lib/api";
+import { getSecretPresence, setSecretValue } from "@/lib/api";
 import type { SecretPresence } from "@/types";
-import {
-    CheckCircle2,
-    ExternalLink,
-    KeyRound,
-    RefreshCw,
-    XCircle,
-} from "lucide-react";
+import { CheckCircle2, KeyRound, RefreshCw, XCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
 
 interface Props {
     deploymentId: number;
 }
 
-const VAULT_URL = ADMIN_LINKS.find((link) => link.key === "vault")?.href ?? "";
-
 const renderCode = (chunks: React.ReactNode) => (
     <span className="font-mono">{chunks}</span>
 );
 
-function vaultEditUrl(vaultPath: string): string {
-    const [mount, ...path] = vaultPath.split("/");
-    // Vault's UI wants a nested secret path as one encoded segment.
-    return `${VAULT_URL}/ui/vault/secrets-engines/${mount}/kv/${encodeURIComponent(path.join("/"))}/details`;
-}
-
 export function SecretsPresencePanel({ deploymentId }: Props) {
     const t = useTranslations("secretsPresence");
     const { can } = useProjectContext();
+    const env = useAppEnv();
     const [presence, setPresence] = useState<SecretPresence | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    // One row edited at a time, in the env it was opened in; the value lives
+    // only in this state.
+    const [editing, setEditing] = useState<{ name: string; env: AppEnv } | null>(null);
+    const [value, setValue] = useState("");
+    const [saving, setSaving] = useState(false);
 
     const fetchPresence = useCallback(async () => {
         setLoading(true);
         setError(null);
         try {
-            setPresence(await getSecretPresence(deploymentId));
+            setPresence(await getSecretPresence(deploymentId, env));
         } catch (err) {
             setError(err instanceof Error ? err.message : String(err));
         } finally {
             setLoading(false);
         }
-    }, [deploymentId]);
+    }, [deploymentId, env]);
+
+    const close = () => {
+        setEditing(null);
+        setValue("");
+    };
 
     useEffect(() => {
         fetchPresence();
     }, [fetchPresence]);
 
-    const defineUrl =
-        can("app.viewSecretsLink") && presence?.vault_path
-            ? vaultEditUrl(presence.vault_path)
-            : null;
+    const save = async (name: string) => {
+        setSaving(true);
+        try {
+            await setSecretValue(deploymentId, name, value, env);
+            toast.success(t("saved"));
+            close();
+            await fetchPresence();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : String(err));
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const canWrite = can("app.editConfig") && Boolean(presence?.vault_path);
     const expected = [...(presence?.expected ?? [])].sort(
         (a, b) => Number(a.set) - Number(b.set) || a.name.localeCompare(b.name),
     );
@@ -114,41 +124,81 @@ export function SecretsPresencePanel({ deploymentId }: Props) {
                                 {expected.map((secret) => (
                                     <li
                                         key={secret.name}
-                                        className="flex items-center justify-between gap-3 px-3 py-2"
+                                        className="flex flex-wrap items-center justify-between gap-3 px-3 py-2"
                                     >
                                         <span className="font-mono text-sm">
                                             {secret.name}
                                         </span>
-                                        <span className="flex items-center gap-3">
-                                            {secret.set ? (
-                                                <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                                                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                                                    {t("set")}
-                                                </span>
-                                            ) : (
-                                                <span className="flex items-center gap-1.5 text-sm font-medium text-red-600 dark:text-red-400">
-                                                    <XCircle className="h-4 w-4" />
-                                                    {t("missing")}
-                                                </span>
-                                            )}
-                                            {!secret.set && defineUrl && (
-                                                <a
-                                                    href={defineUrl}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    title={t("defineHint", {
+                                        {editing?.name === secret.name && editing.env === env ? (
+                                            <form
+                                                className="flex flex-1 items-center justify-end gap-2"
+                                                onSubmit={(e) => {
+                                                    e.preventDefault();
+                                                    if (value) save(secret.name);
+                                                }}
+                                            >
+                                                <Input
+                                                    type="password"
+                                                    autoComplete="off"
+                                                    autoFocus
+                                                    aria-label={t("valueLabel", {
                                                         name: secret.name,
                                                     })}
-                                                    className={buttonVariants({
-                                                        variant: "outline",
-                                                        size: "sm",
-                                                    })}
+                                                    value={value}
+                                                    onChange={(e) =>
+                                                        setValue(e.target.value)
+                                                    }
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === "Escape") close();
+                                                    }}
+                                                    className="h-8 max-w-xs font-mono"
+                                                />
+                                                <Button
+                                                    type="submit"
+                                                    size="sm"
+                                                    disabled={!value || saving}
                                                 >
-                                                    {t("define")}
-                                                    <ExternalLink className="h-3.5 w-3.5" />
-                                                </a>
-                                            )}
-                                        </span>
+                                                    {t("save")}
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    onClick={close}
+                                                    disabled={saving}
+                                                >
+                                                    {t("cancel")}
+                                                </Button>
+                                            </form>
+                                        ) : (
+                                            <span className="flex items-center gap-3">
+                                                {secret.set ? (
+                                                    <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                                                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                                                        {t("set")}
+                                                    </span>
+                                                ) : (
+                                                    <span className="flex items-center gap-1.5 text-sm font-medium text-red-600 dark:text-red-400">
+                                                        <XCircle className="h-4 w-4" />
+                                                        {t("missing")}
+                                                    </span>
+                                                )}
+                                                {canWrite && (
+                                                    <Button
+                                                        size="sm"
+                                                        variant="outline"
+                                                        onClick={() => {
+                                                            setValue("");
+                                                            setEditing({ name: secret.name, env });
+                                                        }}
+                                                    >
+                                                        {secret.set
+                                                            ? t("replace")
+                                                            : t("setAction")}
+                                                    </Button>
+                                                )}
+                                            </span>
+                                        )}
                                     </li>
                                 ))}
                             </ul>

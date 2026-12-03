@@ -664,7 +664,9 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
                 );
               })}
             {current.staging_url &&
-              (activeSegment === "" || activeSegment === "logs") && <AppEnvSwitch />}
+              (activeSegment === "" ||
+                activeSegment === "logs" ||
+                activeSegment === "settings") && <AppEnvSwitch />}
           </nav>
         </div>
       </header>
