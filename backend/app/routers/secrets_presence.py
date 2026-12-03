@@ -7,13 +7,14 @@ other app reads.
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.roles import ProjectRole
 from app.models.deployment import Deployment
 from app.routers.deployments import (
+    _app_type_of,
     _extract_repo_full_name,
     _get_github_token_for_deployment,
     _get_kubernetes_deployment_or_404,
@@ -21,6 +22,7 @@ from app.routers.deployments import (
     _values_files,
 )
 from app.services import app_repo, secret_presence, vault_client
+from app.services.environments import layout, runs
 from app.services.imports import generate
 from app.services.keycloak_service import get_current_user
 
@@ -29,14 +31,35 @@ router = APIRouter(prefix="/deployments", tags=["Secrets"])
 CurrentUser = Annotated[dict, Depends(get_current_user)]
 
 
-async def _repo_values(deployment: Deployment) -> list[dict[str, Any]]:
+async def _repo_values(
+    deployment: Deployment, env: layout.Environment
+) -> list[dict[str, Any]]:
     gh_token = await _get_github_token_for_deployment(deployment)
     repo = _extract_repo_full_name(deployment)
-    files = list(dict.fromkeys(reversed(_values_files(deployment))))
+    base_files = _values_files(deployment)
+    if env == "prod":
+        files = list(dict.fromkeys(reversed(base_files)))
+        return [(await _load_values_file(gh_token, repo, f))[0] for f in files]
+    # Staging: each component's overlay on its base file. Helm replaces
+    # lists, so overlay secrets.keys win over the base ones.
     values_files: list[dict[str, Any]] = []
-    for file_path in files:
-        values, _ = await _load_values_file(gh_token, repo, file_path)
-        values_files.append(values)
+    for index, component in enumerate(
+        layout.components(_app_type_of(deployment))
+    ):
+        base, _ = await _load_values_file(gh_token, repo, base_files[index])
+        try:
+            overlay, _ = await _load_values_file(
+                gh_token, repo, layout.env_values_file(env, component)
+            )
+        except HTTPException as exc:
+            if exc.status_code != 404:
+                raise
+            overlay = {}
+        secrets = {
+            **(base.get("secrets") or {}),
+            **(overlay.get("secrets") or {}),
+        }
+        values_files.append({**base, "secrets": secrets})
     return values_files
 
 
@@ -66,6 +89,21 @@ def _import_values(
     ]
 
 
+async def _expected_and_location(
+    db: Session, deployment: Deployment, env: layout.Environment
+) -> tuple[list[str], tuple[str, str] | None]:
+    if env == "staging" and not runs.staging_ready(db, deployment.id):
+        raise HTTPException(status_code=404, detail="This app has no staging.")
+    if app_repo.is_imported(deployment.template_id):
+        values_files = _import_values(db, deployment)
+    else:
+        values_files = await _repo_values(deployment, env)
+    location = secret_presence.vault_location(
+        values_files, deployment.project_id or "", deployment.name, env
+    )
+    return secret_presence.expected_names(values_files), location
+
+
 @router.get(
     "/{deployment_id}/secrets/presence",
     response_model=secret_presence.SecretPresence,
@@ -73,20 +111,13 @@ def _import_values(
 async def get_secret_presence(
     deployment_id: int,
     token: CurrentUser,
+    env: Annotated[layout.Environment, Query()] = "prod",
     db: Session = Depends(get_db),
 ) -> secret_presence.SecretPresence:
     deployment = _get_kubernetes_deployment_or_404(
         deployment_id, db, token, ProjectRole.MEMBER, allow_import=True
     )
-    if app_repo.is_imported(deployment.template_id):
-        values_files = _import_values(db, deployment)
-    else:
-        values_files = await _repo_values(deployment)
-
-    expected = secret_presence.expected_names(values_files)
-    location = secret_presence.vault_location(
-        values_files, deployment.project_id or "", deployment.name
-    )
+    expected, location = await _expected_and_location(db, deployment, env)
     if location is None:
         return secret_presence.compute(expected, [])
 
