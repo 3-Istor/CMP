@@ -1,13 +1,14 @@
 """
 Which secrets an app expects and whether each one is set in Vault.
 
-Only key names leave the Vault client, never values. Members and up, like the
-other app reads.
+Only key names leave the Vault client, never values. Members and up read, like
+the other app reads; admins set a value, write-only.
 """
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -129,3 +130,43 @@ async def get_secret_presence(
             detail=f"Secrets cannot be checked right now: {exc}",
         ) from None
     return secret_presence.compute(expected, present, location)
+
+
+class SecretValue(BaseModel):
+    value: str = Field(min_length=1)
+
+
+@router.put("/{deployment_id}/secrets/{name}", status_code=204)
+async def set_secret_value(
+    deployment_id: int,
+    name: str,
+    body: SecretValue,
+    token: CurrentUser,
+    env: Annotated[layout.Environment, Query()] = "prod",
+    db: Session = Depends(get_db),
+) -> Response:
+    deployment = _get_kubernetes_deployment_or_404(
+        deployment_id, db, token, ProjectRole.ADMIN, allow_import=True
+    )
+    expected, location = await _expected_and_location(db, deployment, env)
+    if name in secret_presence.RESERVED_KEYS:
+        raise HTTPException(
+            status_code=422, detail=f"{name} is managed by the platform."
+        )
+    if name not in expected:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{name} is not declared under secrets.keys for {env}.",
+        )
+    if location is None:
+        raise HTTPException(
+            status_code=422, detail="This app has no Vault secrets."
+        )
+    try:
+        await vault_client.patch_kv(*location, {name: body.value})
+    except vault_client.VaultError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Secrets cannot be saved right now: {exc}",
+        ) from None
+    return Response(status_code=204)

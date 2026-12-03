@@ -5,6 +5,9 @@ from pydantic import BaseModel
 
 SECRET_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 
+# Written by the platform (database, SSO): never from the CMP's secret form.
+RESERVED_KEYS = frozenset({"username", "password", "client-secret"})
+
 
 class ExpectedSecret(BaseModel):
     name: str
