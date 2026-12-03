@@ -4314,7 +4314,7 @@
       "loadError": "Impossible de lire la configuration IA du projet.",
       "degraded": "Certaines sources sont injoignables pour le moment : affichage des dernières données connues.",
       "accessTitle": "Accès à l'IA",
-      "accessBody": "Les prompts sont envoyés à Anthropic, après masquage des secrets et des données personnelles. Aucune app n'a de clé : la gateway la garde.",
+      "accessBody": "Les prompts sont envoyés à Anthropic, après masquage des secrets. Aucune app n'a de clé : la gateway la garde.",
       "criticalBody": "Un projet critical ne peut pas activer l'IA.",
       "enabled": "Activé",
       "disabled": "Désactivé",
