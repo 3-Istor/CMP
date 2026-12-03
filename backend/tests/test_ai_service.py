@@ -513,6 +513,19 @@ def test_setting_project_ai_writes_the_record_in_camel_case(world, db):
     ) == (True, True, "ok")
 
 
+def test_turning_ai_on_without_models_allows_the_default_model(world, db):
+    body = {
+        "enabled": True,
+        "models": [],
+        "web_search": False,
+        "daily_token_budget": 5000,
+    }
+
+    run(service.set_project_ai(db, "alpha", body, "alice"))
+
+    assert world.record["spec"]["ai"]["models"] == ["claude-haiku-5-5"]
+
+
 def test_enabling_an_app_writes_client_secret_rights_and_values(world, db):
     world.values["deploy/values-shop.yaml"] = {"replicaCount": 1}
 

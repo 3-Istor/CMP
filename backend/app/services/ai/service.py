@@ -370,7 +370,8 @@ async def set_project_ai(
         record.setdefault("spec", {})["stake"] = stake
         ai = record["spec"].setdefault("ai", {})
         ai["enabled"] = bool(body["enabled"])
-        ai["models"] = list(body["models"])
+        # The AI tab has no model picker: none chosen means the first one.
+        ai["models"] = list(body["models"]) or allowed[:1]
         ai["webSearch"] = bool(body["web_search"])
         ai["dailyTokenBudget"] = int(body["daily_token_budget"])
         return {}
