@@ -149,15 +149,15 @@ async def set_secret_value(
     deployment = _get_kubernetes_deployment_or_404(
         deployment_id, db, token, ProjectRole.ADMIN, allow_import=True
     )
-    expected, location = await _expected_and_location(db, deployment, env)
+    _, location = await _expected_and_location(db, deployment, env)
     if name in secret_presence.RESERVED_KEYS:
         raise HTTPException(
             status_code=422, detail=f"{name} is managed by the platform."
         )
-    if name not in expected:
+    if not secret_presence.SECRET_NAME_PATTERN.match(name):
         raise HTTPException(
             status_code=422,
-            detail=f"{name} is not declared under secrets.keys for {env}.",
+            detail="A secret name is letters, digits and _, not starting with a digit.",
         )
     if location is None:
         raise HTTPException(

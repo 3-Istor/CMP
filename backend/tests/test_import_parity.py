@@ -255,7 +255,7 @@ def test_secrets_of_an_import_are_checked_from_its_spec_without_github(
             f"/api/deployments/{deployment_id}/secrets/presence"
         )
 
-    assert response.json()["expected"] == [{"name": "API_KEY", "set": False}]
+    assert response.json()["secrets"] == [{"name": "API_KEY", "set": False}]
     assert read.await_args.args == ("project-demo", "web/prod/secrets")
 
 

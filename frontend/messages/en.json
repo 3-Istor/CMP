@@ -2665,7 +2665,7 @@
         },
         "secrets": {
           "title": "Secrets",
-          "description": "The secrets the app expects. Names only, never values."
+          "description": "The secrets the app uses. Names only, never values."
         },
         "delivery": {
           "title": "Delivery",
@@ -2840,7 +2840,7 @@
   },
   "secretsPresence": {
     "title": "Secrets",
-    "description": "The secrets this application expects. Only names are shown, never values.",
+    "description": "The secrets this application uses. Only names are shown, never values.",
     "set": "Set",
     "missing": "Missing",
     "setAction": "Set",
@@ -2849,8 +2849,9 @@
     "cancel": "Cancel",
     "valueLabel": "Value of {name}",
     "saved": "Saved. Takes effect at the next restart.",
-    "extraTitle": "Present but not expected",
-    "noneExpected": "This application does not declare any expected secret. Declare them under <code>secrets.keys</code> in <code>deploy/values*.yaml</code>.",
+    "none": "No secret yet.",
+    "add": "Add secret",
+    "nameLabel": "Name",
     "loadFailed": "Unable to check the secrets: {message}",
     "reload": "Check again"
   },

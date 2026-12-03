@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getSecretPresence, setSecretValue } from "@/lib/api";
 import type { SecretPresence } from "@/types";
-import { CheckCircle2, KeyRound, RefreshCw, XCircle } from "lucide-react";
+import { CheckCircle2, KeyRound, Plus, RefreshCw, XCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -24,9 +24,9 @@ interface Props {
     deploymentId: number;
 }
 
-const renderCode = (chunks: React.ReactNode) => (
-    <span className="font-mono">{chunks}</span>
-);
+// Not a valid secret name, so it never collides with a row.
+const NEW = "+";
+const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 
 export function SecretsPresencePanel({ deploymentId }: Props) {
     const t = useTranslations("secretsPresence");
@@ -38,6 +38,7 @@ export function SecretsPresencePanel({ deploymentId }: Props) {
     // One row edited at a time; the value lives only in this state.
     const [editing, setEditing] = useState<string | null>(null);
     const [value, setValue] = useState("");
+    const [newName, setNewName] = useState("");
     const [saving, setSaving] = useState(false);
     // Only the latest request may update the panel (env switched mid-flight).
     const latest = useRef(0);
@@ -48,6 +49,7 @@ export function SecretsPresencePanel({ deploymentId }: Props) {
         setShownEnv(env);
         setEditing(null);
         setValue("");
+        setNewName("");
     }
 
     const fetchPresence = useCallback(async () => {
@@ -68,6 +70,7 @@ export function SecretsPresencePanel({ deploymentId }: Props) {
     const close = () => {
         setEditing(null);
         setValue("");
+        setNewName("");
     };
 
     useEffect(() => {
@@ -89,8 +92,48 @@ export function SecretsPresencePanel({ deploymentId }: Props) {
     };
 
     const canWrite = can("app.editConfig") && Boolean(presence?.vault_path);
-    const expected = [...(presence?.expected ?? [])].sort(
+    const secrets = [...(presence?.secrets ?? [])].sort(
         (a, b) => Number(a.set) - Number(b.set) || a.name.localeCompare(b.name),
+    );
+
+    const valueForm = (name: string, nameField?: React.ReactNode) => (
+        <form
+            className="flex flex-1 items-center justify-end gap-2"
+            onSubmit={(e) => {
+                e.preventDefault();
+                if (value && NAME.test(name) && !saving) save(name);
+            }}
+        >
+            {nameField}
+            <Input
+                type="password"
+                autoComplete="off"
+                autoFocus={!nameField}
+                aria-label={t("valueLabel", { name })}
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                onKeyDown={(e) => {
+                    if (e.key === "Escape") close();
+                }}
+                className="h-8 max-w-xs font-mono"
+            />
+            <Button
+                type="submit"
+                size="sm"
+                disabled={!value || !NAME.test(name) || saving}
+            >
+                {t("save")}
+            </Button>
+            <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={close}
+                disabled={saving}
+            >
+                {t("cancel")}
+            </Button>
+        </form>
     );
 
     return (
@@ -127,13 +170,13 @@ export function SecretsPresencePanel({ deploymentId }: Props) {
                     </Alert>
                 ) : presence ? (
                     <>
-                        {expected.length === 0 ? (
+                        {secrets.length === 0 ? (
                             <p className="text-sm text-muted-foreground">
-                                {t.rich("noneExpected", { code: renderCode })}
+                                {t("none")}
                             </p>
                         ) : (
                             <ul className="divide-y rounded-md border">
-                                {expected.map((secret) => (
+                                {secrets.map((secret) => (
                                     <li
                                         key={secret.name}
                                         className="flex flex-wrap items-center justify-between gap-3 px-3 py-2"
@@ -142,46 +185,7 @@ export function SecretsPresencePanel({ deploymentId }: Props) {
                                             {secret.name}
                                         </span>
                                         {editing === secret.name ? (
-                                            <form
-                                                className="flex flex-1 items-center justify-end gap-2"
-                                                onSubmit={(e) => {
-                                                    e.preventDefault();
-                                                    if (value && !saving) save(secret.name);
-                                                }}
-                                            >
-                                                <Input
-                                                    type="password"
-                                                    autoComplete="off"
-                                                    autoFocus
-                                                    aria-label={t("valueLabel", {
-                                                        name: secret.name,
-                                                    })}
-                                                    value={value}
-                                                    onChange={(e) =>
-                                                        setValue(e.target.value)
-                                                    }
-                                                    onKeyDown={(e) => {
-                                                        if (e.key === "Escape") close();
-                                                    }}
-                                                    className="h-8 max-w-xs font-mono"
-                                                />
-                                                <Button
-                                                    type="submit"
-                                                    size="sm"
-                                                    disabled={!value || saving}
-                                                >
-                                                    {t("save")}
-                                                </Button>
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    onClick={close}
-                                                    disabled={saving}
-                                                >
-                                                    {t("cancel")}
-                                                </Button>
-                                            </form>
+                                            valueForm(secret.name)
                                         ) : (
                                             <span className="flex items-center gap-3">
                                                 {secret.set ? (
@@ -215,23 +219,34 @@ export function SecretsPresencePanel({ deploymentId }: Props) {
                                 ))}
                             </ul>
                         )}
-                        {presence.extra.length > 0 && (
-                            <div className="space-y-1.5">
-                                <p className="text-xs font-medium text-muted-foreground">
-                                    {t("extraTitle")}
-                                </p>
-                                <ul className="flex flex-wrap gap-2">
-                                    {presence.extra.map((name) => (
-                                        <li
-                                            key={name}
-                                            className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground"
-                                        >
-                                            {name}
-                                        </li>
-                                    ))}
-                                </ul>
-                            </div>
-                        )}
+                        {canWrite &&
+                            (editing === NEW ? (
+                                valueForm(
+                                    newName,
+                                    <Input
+                                        autoComplete="off"
+                                        autoFocus
+                                        placeholder={t("nameLabel")}
+                                        aria-label={t("nameLabel")}
+                                        value={newName}
+                                        onChange={(e) => setNewName(e.target.value.trim())}
+                                        className="h-8 max-w-xs font-mono"
+                                    />,
+                                )
+                            ) : (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => {
+                                        setValue("");
+                                        setNewName("");
+                                        setEditing(NEW);
+                                    }}
+                                >
+                                    <Plus className="h-4 w-4" />
+                                    {t("add")}
+                                </Button>
+                            ))}
                     </>
                 ) : null}
             </CardContent>
