@@ -4309,7 +4309,7 @@
       "loadError": "Could not read the project's AI settings.",
       "degraded": "Some sources are unreachable right now: showing the last known data.",
       "accessTitle": "AI access",
-      "accessBody": "Prompts are sent to Anthropic after secrets and personal data are masked. No app holds a key: the gateway keeps it.",
+      "accessBody": "Prompts are sent to Anthropic after secrets are masked. No app holds a key: the gateway keeps it.",
       "criticalBody": "A critical project cannot enable AI.",
       "enabled": "Enabled",
       "disabled": "Disabled",
