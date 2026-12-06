@@ -365,13 +365,28 @@ async def set_project_ai(
     wrong = [m for m in body["models"] if m not in allowed]
     if wrong:
         raise AiError(422, f"Unknown models: {', '.join(wrong)}.")
+    # The AI tab has no model picker: none chosen means the first one.
+    project_models = list(body["models"]) or allowed[:1]
+    stranded = _agents_left_without_a_model(record, project_models)
+    if stranded:
+        raise AiError(
+            409,
+            "Ces agents n'auraient plus aucun modèle autorisé : "
+            f"{', '.join(stranded)}. Changez d'abord leur modèle.",
+        )
 
     async def change(record: dict, _head: str) -> dict:
         record.setdefault("spec", {})["stake"] = stake
         ai = record["spec"].setdefault("ai", {})
         ai["enabled"] = bool(body["enabled"])
-        # The AI tab has no model picker: none chosen means the first one.
-        ai["models"] = list(body["models"]) or allowed[:1]
+        ai["models"] = project_models
+        # An agent's models must stay within the project's (the gateway never
+        # serves another): narrowing the project narrows every agent.
+        for agent in ai.get("agents") or []:
+            if agent.get("models"):
+                agent["models"] = [
+                    m for m in agent["models"] if m in project_models
+                ]
         ai["webSearch"] = bool(body["web_search"])
         ai["dailyTokenBudget"] = int(body["daily_token_budget"])
         return {}
@@ -379,6 +394,16 @@ async def set_project_ai(
     await _commit(project, change, f"set AI rights, by {username}")
     await gitops.refresh_project(project)
     return await project_view(db, project)
+
+
+def _agents_left_without_a_model(record: dict, models: list[str]) -> list[str]:
+    agents = ((record.get("spec") or {}).get("ai") or {}).get("agents") or []
+    return [
+        str(agent.get("name"))
+        for agent in agents
+        if agent.get("models")
+        and not any(m in models for m in agent["models"])
+    ]
 
 
 async def refuse_if_ai_enabled(project: str) -> None:
