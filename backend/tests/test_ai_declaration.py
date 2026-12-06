@@ -229,6 +229,15 @@ def test_private_app_data_is_badged_private():
     assert tools[0]["badges"] == ["private_data"]
 
 
+def test_a_save_tool_is_badged_as_a_write():
+    tools = catalog.mcp_tools(
+        "akane",
+        {"mcp": {"enabled": True, "data": "private", "tools": ["save_plan"]}},
+    )
+
+    assert tools[0]["badges"] == ["writes", "external_send"]
+
+
 def test_an_app_without_mcp_has_no_tools():
     assert catalog.mcp_tools("shop", {"mcp": {"enabled": False}}) == []
 
