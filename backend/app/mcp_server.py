@@ -1173,16 +1173,16 @@ async def request_secret(
     ] = "prod",
 ) -> dict:
     """Ask the user to enter a secret value in the CMP. The value never goes
-    through the conversation or the repository. The name must be declared
-    under secrets.keys in the app's deploy values first."""
+    through the conversation or the repository. Declaring the name under
+    secrets.keys in the app's deploy values lists it as missing until set."""
     caller = Caller()
     app = await caller.api("GET", f"/api/deployments/{app_id}")
     query = "?env=staging" if environment == "staging" else ""
     return {
         "ok": True,
         "tell_the_user": f"Open this page and set {name} ({purpose}) in the "
-        f"{environment} secrets. It must be declared under secrets.keys in the "
-        "app's deploy values. Do not paste it in this conversation.",
+        f"{environment} secrets (Set, or Add secret if it is not listed). "
+        "Do not paste it in this conversation.",
         "link": f"{PUBLIC_URL}/projects/{app['project_id']}/apps/{app_id}"
         f"/settings{query}#secrets",
     }

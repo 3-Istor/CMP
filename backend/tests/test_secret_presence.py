@@ -158,16 +158,16 @@ def presence_url(deployment_id: int) -> str:
 def test_compute_marks_each_expected_key_set_or_missing():
     result = sp.compute(["A", "B"], ["A"])
 
-    assert [(s.name, s.set) for s in result.expected] == [
+    assert [(s.name, s.set) for s in result.secrets] == [
         ("A", True),
         ("B", False),
     ]
 
 
-def test_compute_lists_present_keys_that_are_not_expected_as_extra():
-    result = sp.compute(["A"], ["Z", "A", "M"])
+def test_compute_lists_undeclared_keys_but_not_the_platform_ones():
+    result = sp.compute(["A"], ["Z", "A", "password", "client-secret"])
 
-    assert result.extra == ["M", "Z"]
+    assert [(s.name, s.set) for s in result.secrets] == [("A", True), ("Z", True)]
 
 
 def test_expected_names_merges_components_and_drops_invalid_names():
@@ -222,7 +222,7 @@ def test_presence_staging_uses_overlay_keys(
 
     body = client.get(presence_url(deployment_id) + "?env=staging").json()
 
-    assert body["expected"] == [
+    assert body["secrets"] == [
         {"name": "ANTHROPIC_API_KEY", "set": True},
         {"name": "PUBLIC_API_KEY", "set": False},
     ]
@@ -239,7 +239,7 @@ def test_presence_staging_without_overlay_files_uses_base_keys(
     response = client.get(presence_url(deployment_id) + "?env=staging")
 
     assert response.status_code == 200
-    assert [s["name"] for s in response.json()["expected"]] == [
+    assert [s["name"] for s in response.json()["secrets"]] == [
         "DATABASE_URL",
         "PUBLIC_API_KEY",
         "STRIPE_KEY",
@@ -265,12 +265,12 @@ def test_presence_reports_missing_and_extra(client_factory, vault):
     response = client.get(presence_url(deployment_id))
 
     assert response.json() == {
-        "expected": [
+        "secrets": [
             {"name": "DATABASE_URL", "set": True},
+            {"name": "LEGACY", "set": True},
             {"name": "PUBLIC_API_KEY", "set": False},
             {"name": "STRIPE_KEY", "set": False},
         ],
-        "extra": ["LEGACY"],
         "vault_path": "project-demo/shop/prod/secrets",
     }
 
@@ -283,7 +283,7 @@ def test_presence_treats_a_secret_that_does_not_exist_as_all_missing(
 
     response = client.get(presence_url(deployment_id))
 
-    assert all(not s["set"] for s in response.json()["expected"])
+    assert all(not s["set"] for s in response.json()["secrets"])
 
 
 def test_presence_allows_project_members(client_factory, vault):
@@ -344,8 +344,7 @@ def test_presence_without_vault_secrets_lists_expected_as_missing(
     response = client.get(presence_url(deployment_id))
 
     assert response.json() == {
-        "expected": [{"name": "API_KEY", "set": False}],
-        "extra": [],
+        "secrets": [{"name": "API_KEY", "set": False}],
         "vault_path": None,
     }
 
@@ -497,17 +496,26 @@ def test_write_staging_targets_the_staging_path(client_factory, vault, session_f
     assert calls[0]["path"] == STAGING_PATH
 
 
-def test_write_refuses_a_key_not_declared_for_that_env(
-    client_factory, vault, session_factory
-):
-    handler, calls = vault_recording()
+def test_write_accepts_a_key_not_declared(client_factory, vault, session_factory):
+    handler, calls = vault_recording((200, "{}"))
     vault(handler)
     client, deployment_id = client_factory("admin", STAGING_FILES)
     add_staging(session_factory, deployment_id)
 
     response = client.put(
-        secret_url(deployment_id, "STRIPE_KEY", "staging"), json={"value": "v"}
+        secret_url(deployment_id, "DEVICE_API_KEY", "staging"), json={"value": "v"}
     )
+
+    assert response.status_code == 204
+    assert calls[0]["body"] == {"data": {"DEVICE_API_KEY": "v"}}
+
+
+def test_write_refuses_an_invalid_name(client_factory, vault):
+    handler, calls = vault_recording()
+    vault(handler)
+    client, deployment_id = client_factory("admin")
+
+    response = client.put(secret_url(deployment_id, "1-BAD"), json={"value": "v"})
 
     assert response.status_code == 422
     assert calls == []

@@ -201,8 +201,7 @@ export interface Scorecard {
 }
 
 export interface SecretPresence {
-  expected: { name: string; set: boolean }[];
-  extra: string[];
+  secrets: { name: string; set: boolean }[];
   vault_path: string | null;
 }
 

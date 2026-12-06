@@ -9,14 +9,13 @@ SECRET_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 RESERVED_KEYS = frozenset({"username", "password", "client-secret"})
 
 
-class ExpectedSecret(BaseModel):
+class AppSecret(BaseModel):
     name: str
     set: bool
 
 
 class SecretPresence(BaseModel):
-    expected: list[ExpectedSecret]
-    extra: list[str]
+    secrets: list[AppSecret]
     vault_path: str | None = None
 
 
@@ -60,12 +59,13 @@ def compute(
     present: list[str],
     location: tuple[str, str] | None = None,
 ) -> SecretPresence:
-    present_set = set(present)
+    """Declared keys, set or missing, plus every key present in Vault except
+    the platform's."""
+    present_set = set(present) - RESERVED_KEYS
     return SecretPresence(
-        expected=[
-            ExpectedSecret(name=name, set=name in present_set)
-            for name in expected
+        secrets=[
+            AppSecret(name=name, set=name in present_set)
+            for name in sorted(present_set | set(expected))
         ],
-        extra=sorted(present_set - set(expected)),
         vault_path=f"{location[0]}/{location[1]}" if location else None,
     )
