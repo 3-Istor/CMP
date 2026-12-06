@@ -513,6 +513,52 @@ def test_setting_project_ai_writes_the_record_in_camel_case(world, db):
     ) == (True, True, "ok")
 
 
+def test_narrowing_project_models_drops_them_from_every_agent(world, db):
+    world.record["spec"]["ai"] = {
+        "enabled": True,
+        "models": ["claude-haiku-5-5", "claude-sonnet-5-5"],
+        "agents": [
+            {
+                "name": "nuit",
+                "models": ["claude-haiku-5-5", "claude-sonnet-5-5"],
+            }
+        ],
+    }
+    body = {
+        "enabled": True,
+        "models": ["claude-sonnet-5-5"],
+        "web_search": False,
+        "daily_token_budget": 5000,
+    }
+
+    run(service.set_project_ai(db, "alpha", body, "alice"))
+
+    assert world.record["spec"]["ai"]["agents"][0]["models"] == [
+        "claude-sonnet-5-5"
+    ]
+
+
+def test_narrowing_project_models_refuses_to_leave_an_agent_without_one(
+    world, db
+):
+    world.record["spec"]["ai"] = {
+        "enabled": True,
+        "models": ["claude-haiku-5-5", "claude-sonnet-5-5"],
+        "agents": [{"name": "nuit", "models": ["claude-sonnet-5-5"]}],
+    }
+    body = {
+        "enabled": True,
+        "models": ["claude-haiku-5-5"],
+        "web_search": False,
+        "daily_token_budget": 5000,
+    }
+
+    with pytest.raises(service.AiError) as refused:
+        run(service.set_project_ai(db, "alpha", body, "alice"))
+
+    assert (refused.value.status, "nuit" in str(refused.value)) == (409, True)
+
+
 def test_turning_ai_on_without_models_allows_the_default_model(world, db):
     body = {
         "enabled": True,
