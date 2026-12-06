@@ -50,6 +50,7 @@ WRITE_VERBS = (
     "update",
     "delete",
     "write",
+    "save",
     "send",
     "publish",
     "set",
