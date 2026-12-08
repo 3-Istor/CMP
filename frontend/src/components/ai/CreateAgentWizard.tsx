@@ -355,6 +355,8 @@ function StartStep({ templates, onDraft, onTemplate }: {
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
+                // Enter that confirms an IME composition; 229 covers Safari.
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 e.currentTarget.form?.requestSubmit();
               }
             }}

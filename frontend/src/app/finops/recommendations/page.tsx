@@ -52,7 +52,7 @@ function RecommendationsInner() {
     const filtered = hideDone
       ? recs.filter((r) => r.status === "pending")
       : recs;
-    return [...filtered].sort((a, b) => {
+    return filtered.toSorted((a, b) => {
       if (sort === "saving") return b.monthly_saving_eur - a.monthly_saving_eur;
       if (sort === "confidence") return b.confidence - a.confidence;
       return EFFORT_RANK[a.effort] - EFFORT_RANK[b.effort];
