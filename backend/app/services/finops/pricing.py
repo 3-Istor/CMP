@@ -33,19 +33,9 @@ SIMULATION_SPEED: float = 1.0
 # l'allocation selon la charge. Garde le graphe temporel vivant.
 RESERVATION_FLOOR: float = 0.5
 
-# Ordre canonique + couleurs (alignées sur la charte UI du frontend).
+# Ordre canonique.
 RESOURCES: tuple[str, ...] = ("cpu", "ram", "storage", "network")
-RESOURCE_COLORS: dict[str, str] = {
-    "cpu": "#3B82F6",  # bleu
-    "ram": "#10B981",  # vert
-    "storage": "#F59E0B",  # ambre
-    "network": "#8B5CF6",  # violet
-}
-
 CURRENCY = "EUR"
-
-# Devise → symbole (affichage backend éventuel).
-CURRENCY_SYMBOL = "€"
 
 
 def resource_hours_cost(

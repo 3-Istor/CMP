@@ -440,14 +440,6 @@ def load_access(token: str) -> AccessView | None:
         )
 
 
-def touch_grant(grant_id: int) -> None:
-    with SessionLocal() as db:
-        grant = db.get(AgentGrant, grant_id)
-        if grant is not None:
-            grant.last_used_at = now()
-            db.commit()
-
-
 def revoke_by_token(token: str) -> None:
     with SessionLocal() as db:
         grant = None

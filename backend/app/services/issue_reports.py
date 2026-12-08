@@ -21,7 +21,6 @@ DAILY_QUOTA = 10
 REPORT_RETENTION_DAYS = 90
 # The quota only looks at the current UTC day.
 SUBMISSION_RETENTION_DAYS = 7
-CATEGORIES = ("missing_tool", "error", "documentation", "bug", "other")
 STATUSES = ("new", "exported", "closed")
 SUMMARY_MAX = 300
 STEPS_MAX = 4000

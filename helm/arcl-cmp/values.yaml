@@ -88,12 +88,6 @@ persistence:
     size: 10Gi
     accessMode: ReadWriteOnce
 
-autoscaling:
-  enabled: false
-  minReplicas: 1
-  maxReplicas: 3
-  targetCPUUtilizationPercentage: 80
-
 nodeSelector: {}
 
 tolerations: []
