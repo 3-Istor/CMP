@@ -142,8 +142,8 @@ const smootherstep = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 const FADE_MASK = (() => {
   const steps = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1];
   const top = steps.map(t => `rgba(0, 0, 0, ${smootherstep(t).toFixed(3)}) calc(var(--al-fade-top) * ${t})`);
-  const bottom = [...steps]
-    .reverse()
+  const bottom = steps
+    .toReversed()
     .map(t => `rgba(0, 0, 0, ${smootherstep(t).toFixed(3)}) calc(100% - var(--al-fade-bottom) * ${t})`);
   return `linear-gradient(to bottom, ${[...top, ...bottom].join(', ')})`;
 })();

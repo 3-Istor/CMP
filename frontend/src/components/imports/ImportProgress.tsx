@@ -38,7 +38,7 @@ export function ImportProgress({
   const tStage = useTranslations("imports.stage");
   const base = `/projects/${encodeURIComponent(projectName)}`;
   const finished = run.status === "succeeded" || run.status === "failed";
-  const services = [...run.services].sort(
+  const services = run.services.toSorted(
     (a, b) => Number(a.kind === "backing") - Number(b.kind === "backing") || a.app.localeCompare(b.app),
   );
 
