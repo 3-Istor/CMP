@@ -43,7 +43,6 @@ logger = logging.getLogger(__name__)
 PENDING = "pending"
 COPIED = "copied"
 SYNC_PREFIX = "cnp/sync-origin-"
-SYNC_BRANCH = re.compile(r"^cnp/sync-origin-[0-9a-f]{8}$")
 MAX_NAME_ATTEMPTS = 20
 MAX_LEAKS = 200
 LEAK_FIELD_MAX = 300
