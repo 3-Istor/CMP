@@ -77,7 +77,7 @@ jobs:
 
       # Report only for now: findings never fail the release.
       - name: Scan SBOM (SARIF)
-        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           sbom: sbom-${{ matrix.component }}.cdx.json
           fail-build: false
@@ -85,7 +85,7 @@ jobs:
           output-file: grype-${{ matrix.component }}.sarif
 
       - name: Scan SBOM (JSON)
-        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           sbom: sbom-${{ matrix.component }}.cdx.json
           fail-build: false
