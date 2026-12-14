@@ -92,7 +92,7 @@ export function SecretsPresencePanel({ deploymentId }: Props) {
     };
 
     const canWrite = can("app.editConfig") && Boolean(presence?.vault_path);
-    const secrets = [...(presence?.secrets ?? [])].sort(
+    const secrets = (presence?.secrets ?? []).toSorted(
         (a, b) => Number(a.set) - Number(b.set) || a.name.localeCompare(b.name),
     );
 

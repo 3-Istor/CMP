@@ -169,7 +169,7 @@ export function useAppsHealth(ids: number[], intervalMs: number) {
   const [health, setHealth] = useState<
     Record<string, import("@/types").AppHealthResponse>
   >({});
-  const key = [...ids].sort((a, b) => a - b).join(",");
+  const key = ids.toSorted((a, b) => a - b).join(",");
   // Loading until the first answer for this set of ids, like one row's hook.
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
 

@@ -410,7 +410,7 @@ function QueryLogs({
       const result = await fetchRows(false);
       if (id !== generation.current) return;
       // The API answers newest first; a terminal reads oldest first.
-      setLines([...result].reverse());
+      setLines(result.toReversed());
       newest.current = result[0]?.time ?? null;
       setError(null);
     } catch (e) {
@@ -439,8 +439,8 @@ function QueryLogs({
         const from = newest.current ? Date.parse(newest.current) : 0;
         setLines((current) => {
           const seen = new Set((current ?? []).map(rowKey));
-          const added = [...fresh]
-            .reverse()
+          const added = fresh
+            .toReversed()
             .filter((l) => !seen.has(rowKey(l)) && Date.parse(l.time) >= from);
           return [...(current ?? []), ...added].slice(
             -(compact ? COMPACT_LINES : MAX_LINES),
@@ -490,7 +490,7 @@ function QueryLogs({
         until: new Date(at + CONTEXT_MS).toISOString(),
         limit: 300,
       });
-      setContext({ anchor: k, lines: around([...found].reverse()) });
+      setContext({ anchor: k, lines: around(found.toReversed()) });
       setOpenKey(null);
     } catch (e) {
       setError(e);
