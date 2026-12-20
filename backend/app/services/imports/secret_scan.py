@@ -245,18 +245,6 @@ def redact_url_credentials(value: str) -> str:
     return "".join(out)
 
 
-def strip_userinfo(value: str) -> str:
-    out = []
-    last = 0
-    for start, at in _userinfo_spans(value):
-        if start < last:
-            continue
-        out.append(value[last:start])
-        last = at + 1
-    out.append(value[last:])
-    return "".join(out)
-
-
 def url_has_credentials(value: str) -> bool:
     for start, at in _userinfo_spans(value):
         userinfo = value[start:at]
@@ -269,52 +257,6 @@ def url_has_credentials(value: str) -> bool:
         ):
             return True
     return False
-
-
-def scan_value(key: str, value: str, file: str, line: int) -> list[Finding]:
-    findings: list[Finding] = []
-    if url_has_credentials(value):
-        findings.append(
-            Finding(
-                file,
-                line,
-                "url_password",
-                f"{key}={redact_url_credentials(value)}"[:200],
-            )
-        )
-    if is_secret_key(key) and not is_placeholder(value):
-        findings.append(
-            Finding(
-                file,
-                line,
-                (
-                    "hardcoded_password"
-                    if "pass" in key.lower() or "pwd" in key.lower()
-                    else "hardcoded_secret"
-                ),
-                f"{key}={MASK}",
-            )
-        )
-    elif (
-        key.upper().endswith("NEO4J_AUTH")
-        and "/" in value
-        and not is_placeholder(value.split("/", 1)[1])
-    ):
-        user = value.split("/", 1)[0]
-        findings.append(
-            Finding(file, line, "neo4j_auth", f"{key}={user}/{MASK}")
-        )
-    return findings
-
-
-def is_secret_value(key: str, value: str | None) -> bool:
-    if value is None:
-        return False
-    if url_has_credentials(value):
-        return True
-    if is_secret_key(key) and not is_placeholder(value):
-        return True
-    return key.upper().endswith("NEO4J_AUTH") and "/" in value
 
 
 def _clearly_not_secret(value: str) -> bool:
@@ -352,26 +294,6 @@ def is_emittable_value(
     if "@" in value or looks_random(value) or scan_text(value, ""):
         return False
     return _clearly_not_secret(value)
-
-
-def sanitize_text(text: str) -> str:
-    """Masks credentials in free text that reaches the plan (warnings, reasons, notes)."""
-    out = redact_url_credentials(text)
-    for _kind, pattern in _TOKEN_PATTERNS:
-        out = pattern.sub(MASK, out)
-    spans = sorted(_random_spans(out))
-    if not spans:
-        return out
-    parts = []
-    last = 0
-    for start, end in spans:
-        if end <= last:
-            continue
-        parts.append(out[last : max(start, last)])
-        parts.append(MASK)
-        last = end
-    parts.append(out[last:])
-    return "".join(parts)
 
 
 def scan_text(text: str, file: str) -> list[Finding]:

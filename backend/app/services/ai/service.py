@@ -813,29 +813,6 @@ async def create_agents(
     }
 
 
-DECLARATION_FIELDS = (
-    "description",
-    "model",
-    "effort",
-    "max_steps",
-    "trigger",
-    "instructions",
-    "output",
-    "tools",
-    "calls",
-)
-RIGHTS_FIELDS = (
-    "models",
-    "model",
-    "tools",
-    "isolation",
-    "callers",
-    "calls",
-    "daily_token_budget",
-    "owner",
-)
-
-
 async def update_agent(
     db: Session, project: str, name: str, patch: dict, username: str
 ) -> dict:

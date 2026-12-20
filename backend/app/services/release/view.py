@@ -30,7 +30,6 @@ ALLOW_FORCE_ANNOTATION = "cnp.3istor.com/release-allow-force"
 SMOKE_TEMPLATE = "cnp-smoke"
 ERROR_RATE_TEMPLATE = "cnp-error-rate"
 
-_RUNNING_PHASES = {"", "Pending", "Running"}
 _FAILED_PHASES = {"Failed", "Error"}
 _DURATION_PART = re.compile(r"(\d+(?:\.\d+)?)(ms|h|m|s)")
 _UNIT_SECONDS = {"h": 3600, "m": 60, "s": 1, "ms": 0.001}

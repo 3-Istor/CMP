@@ -190,6 +190,3 @@ class ImportPlan(_Model):
     warnings: list[str]
     capacity: Capacity
     recommendations: list[Recommendation] = Field(default_factory=list)
-
-    def to_json(self) -> str:
-        return self.model_dump_json(by_alias=True, indent=2)

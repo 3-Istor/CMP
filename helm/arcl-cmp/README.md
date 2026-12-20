@@ -154,12 +154,6 @@ resources:
     requests:
       cpu: 200m
       memory: 512Mi
-
-autoscaling:
-  enabled: true
-  minReplicas: 2
-  maxReplicas: 5
-  targetCPUUtilizationPercentage: 70
 ```
 
 Install:

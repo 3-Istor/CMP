@@ -72,8 +72,3 @@ class DeploymentRead(BaseModel):
             return json.loads(self.terraform_outputs)
         except Exception:
             return {}
-
-
-class DeploymentStatusUpdate(BaseModel):
-    status: DeploymentStatus
-    step_message: str

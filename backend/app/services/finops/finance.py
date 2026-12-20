@@ -6,10 +6,9 @@ so an adjustment booked on a later month shows up in that later month.
 """
 
 import io
-import re
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -30,7 +29,6 @@ from app.services.finops.ingest.focus import CLUSTER, CREDITS
 from app.services.finops.provider import resource_of
 
 PERIOD_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
-_PERIOD_RE = re.compile(PERIOD_PATTERN)
 _NOT_A_PROJECT = ("platform", "__idle__")
 _CAPEX_PREFIXES = ("amortissement", "hardware amortization")
 
@@ -74,10 +72,6 @@ FOCUS_COLUMNS = (
 
 class CloseRefused(Exception):
     """The month cannot be closed; the message says why, in French."""
-
-
-def valid_period(period: str) -> bool:
-    return bool(_PERIOD_RE.match(period))
 
 
 def current_period() -> str:

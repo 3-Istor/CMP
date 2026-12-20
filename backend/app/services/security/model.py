@@ -55,8 +55,6 @@ CLUSTER_SOURCES = (
     Source.CNPG,
     Source.CILIUM,
 )
-GITHUB_SOURCES = (Source.CI, Source.EXPOSURE, Source.REPOSITORY)
-
 PENALTY = {
     Tier.CORE: 25,
     Tier.IMPORTANT: 8,
