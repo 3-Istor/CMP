@@ -114,7 +114,7 @@ export function DataTable<T>({
     const column = sort && columns.find((c) => c.key === sort.key);
     if (!column || server) return filtered;
     const sign = sort.direction === "asc" ? 1 : -1;
-    return [...filtered].sort((a, b) => {
+    return filtered.toSorted((a, b) => {
       const va = valueOf(a, column);
       const vb = valueOf(b, column);
       if (va == null) return vb == null ? 0 : 1;

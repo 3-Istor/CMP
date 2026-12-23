@@ -15,7 +15,7 @@ export function needsAttention(status: SummaryStatus): boolean {
 
 /** Down first, then degraded, unknown and healthy; by name inside each group. */
 export function sortByAttention<T extends { name: string; status: SummaryStatus }>(rows: T[]): T[] {
-  return [...rows].sort(
+  return rows.toSorted(
     (a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || a.name.localeCompare(b.name),
   );
 }

@@ -32,7 +32,7 @@ function groupByClient(grants: AgentGrant[]): ClientGroup[] {
   }
   return [...groups.entries()]
     .map(([name, list]) => {
-      const sorted = [...list].sort((a, b) =>
+      const sorted = list.toSorted((a, b) =>
         (b.last_used_at ?? b.created_at).localeCompare(a.last_used_at ?? a.created_at),
       );
       const used = list

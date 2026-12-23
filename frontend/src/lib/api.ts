@@ -390,8 +390,8 @@ export const getAppHealth = (deploymentId: number, maxAgeMs = 0) =>
 /** Health of several Kubernetes apps in one call, keyed by deployment id. */
 export const getAppsHealth = (ids: number[], maxAgeMs = 0) =>
   cachedGet<Record<string, import("@/types").AppHealthResponse>>(
-    `/infra/deployments/health?${[...ids]
-      .sort((a, b) => a - b)
+    `/infra/deployments/health?${ids
+      .toSorted((a, b) => a - b)
       .map((id) => `ids=${id}`)
       .join("&")}`,
     maxAgeMs,

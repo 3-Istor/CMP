@@ -229,8 +229,8 @@ function Activity({ event }: { event: ReleaseEvent | undefined }) {
               </time>
               <span>{t("activity.started", { revision: event.revision })}</span>
             </li>
-            {[...(event.actors ?? [])]
-              .sort((a, b) => a.at.localeCompare(b.at))
+            {(event.actors ?? [])
+              .toSorted((a, b) => a.at.localeCompare(b.at))
               .map((a, i) => (
                 <li key={`${a.at}-${i}`} className="flex gap-3">
                   <time className="w-11 shrink-0 font-mono text-xs leading-5 text-muted-foreground">

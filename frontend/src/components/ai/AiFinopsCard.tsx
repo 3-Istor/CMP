@@ -41,7 +41,7 @@ export function AiFinopsCard({ projects, period }: { projects: string[]; period:
     );
   }, { enabled: projects.length > 0 });
 
-  const rows = [...(usage.data ?? [])].sort((a, b) => b.cost - a.cost || b.tokens - a.tokens);
+  const rows = (usage.data ?? []).toSorted((a, b) => b.cost - a.cost || b.tokens - a.tokens);
   if (!usage.loading && rows.length === 0) return null;
   const max = Math.max(...rows.map((r) => r.tokens), 1);
   const totalCost = rows.reduce((s, r) => s + r.cost, 0);
